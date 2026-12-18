@@ -6,9 +6,64 @@ export type GiftCardDesignOption = {
 
 export const GIFT_CARD_DESIGNS = [
   {
+    name: "general",
+    label: "General",
+    imagePath: "/gift-cards/general.png",
+  },
+  {
+    name: "birthday",
+    label: "Birthday",
+    imagePath: "/gift-cards/birthday.png",
+  },
+  {
+    name: "valentines",
+    label: "Valentine's Day",
+    imagePath: "/gift-cards/valentines.png",
+  },
+  {
+    name: "stpatricks",
+    label: "St. Patrick's Day",
+    imagePath: "/gift-cards/stpatricks.png",
+  },
+  {
+    name: "easter",
+    label: "Easter",
+    imagePath: "/gift-cards/easter.png",
+  },
+  {
+    name: "mothersday",
+    label: "Mother's Day",
+    imagePath: "/gift-cards/mothersday.png",
+  },
+  {
+    name: "fathersday",
+    label: "Father's Day",
+    imagePath: "/gift-cards/fathersday.png",
+  },
+  {
+    name: "july4",
+    label: "4th of July",
+    imagePath: "/gift-cards/july4.png",
+  },
+  {
+    name: "halloween",
+    label: "Halloween",
+    imagePath: "/gift-cards/halloween.png",
+  },
+  {
+    name: "thanksgiving",
+    label: "Thanksgiving",
+    imagePath: "/gift-cards/thanksgiving.png",
+  },
+  {
     name: "christmas",
     label: "Christmas",
     imagePath: "/gift-cards/christmas.png",
+  },
+  {
+    name: "newyear",
+    label: "New Year's",
+    imagePath: "/gift-cards/newyear.png",
   },
 ] as const satisfies readonly GiftCardDesignOption[];
 

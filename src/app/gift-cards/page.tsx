@@ -182,7 +182,7 @@ export default function GiftCardsPage() {
               <legend className="mb-2 text-xs font-medium text-zinc-400">
                 Design
               </legend>
-              <div className="grid grid-cols-1 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {GIFT_CARD_DESIGNS.map((option) => {
                   const selected = design === option.name;
 
@@ -203,10 +203,11 @@ export default function GiftCardsPage() {
                         alt={`${option.label} gift card`}
                         width={1536}
                         height={1024}
-                        sizes="(max-width: 640px) 100vw, 28rem"
+                        sizes="(max-width: 640px) calc(100vw - 3rem), 15rem"
+                        loading="lazy"
                         className="h-auto w-full"
                       />
-                      <span className="flex items-center justify-between gap-3 px-3 py-3 text-sm font-medium text-white">
+                      <span className="flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-white">
                         <span>{option.label}</span>
                         {selected ? (
                           <span className="text-xs font-semibold text-accent">
