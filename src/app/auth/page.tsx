@@ -3,8 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 
+import {
+  normalizeRedeemCode,
+  readRememberedRedeemCode,
+  redeemAuthCallbackUrl,
+  redeemPath,
+  rememberRedeemCode,
+} from "@/lib/redeem-code";
 import { createClient } from "@/lib/supabase/client";
 import { formatAuthError } from "@/lib/user-facing-errors";
 
@@ -13,6 +20,8 @@ type AuthMode = "login" | "signup";
 function AuthPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const redeemFromQuery = normalizeRedeemCode(searchParams.get("redeem") ?? "");
+  const returnToRedeem = searchParams.get("next") === "/redeem" || Boolean(redeemFromQuery);
   const [mode, setMode] = useState<AuthMode>(() =>
     searchParams.get("mode") === "signup" ? "signup" : "login",
   );
@@ -24,6 +33,17 @@ function AuthPageContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (redeemFromQuery) {
+      rememberRedeemCode(redeemFromQuery);
+    }
+  }, [redeemFromQuery]);
+
+  function pendingRedeemCode(): string {
+    if (!returnToRedeem) return "";
+    return redeemFromQuery || readRememberedRedeemCode();
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -41,6 +61,11 @@ function AuthPageContent() {
       return;
     }
 
+    const pendingCode = pendingRedeemCode();
+    if (pendingCode) {
+      rememberRedeemCode(pendingCode);
+    }
+
     const { error: authError } =
       mode === "login"
         ? await supabase.auth.signInWithPassword({
@@ -55,6 +80,14 @@ function AuthPageContent() {
                 first_name: trimmedFirstName,
                 last_name: trimmedLastName,
               },
+              ...(pendingCode
+                ? {
+                    emailRedirectTo: redeemAuthCallbackUrl(
+                      window.location.origin,
+                      pendingCode,
+                    ),
+                  }
+                : {}),
             },
           });
 
@@ -90,12 +123,23 @@ function AuthPageContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: trimmedEmail }),
       });
+
+      if (returnToRedeem) {
+        if (session?.user) {
+          router.push(redeemPath(pendingCode));
+          return;
+        }
+
+        router.push("/verify-email");
+        return;
+      }
+
       router.push("/profile?setup=1");
       return;
     }
 
     if (mode === "login") {
-      router.push("/home");
+      router.push(returnToRedeem ? redeemPath(pendingCode) : "/home");
     }
   }
 

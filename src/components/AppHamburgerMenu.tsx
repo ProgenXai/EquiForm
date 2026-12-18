@@ -234,18 +234,27 @@ export default function AppHamburgerMenu() {
             Contact & Feedback
           </Link>
           {isLoggedIn ? (
-            <button
-              type="button"
-              onClick={async () => {
-                setMenuOpen(false);
-                const supabase = createClient();
-                await supabase.auth.signOut();
-                router.push("/");
-              }}
-              className="block w-full px-4 py-2 text-left text-sm font-semibold text-white transition hover:bg-zinc-800"
-            >
-              Sign Out
-            </button>
+            <>
+              <Link
+                href="/redeem"
+                className="block px-4 py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
+                onClick={() => setMenuOpen(false)}
+              >
+                Have a gift card or coupon code?
+              </Link>
+              <button
+                type="button"
+                onClick={async () => {
+                  setMenuOpen(false);
+                  const supabase = createClient();
+                  await supabase.auth.signOut();
+                  router.push("/");
+                }}
+                className="block w-full px-4 py-2 text-left text-sm font-semibold text-white transition hover:bg-zinc-800"
+              >
+                Sign Out
+              </button>
+            </>
           ) : (
             <Link
               href="/auth"

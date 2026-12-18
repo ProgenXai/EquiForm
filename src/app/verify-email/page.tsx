@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import {
+  readRememberedRedeemCode,
+  redeemAuthCallbackUrl,
+  redeemPath,
+} from "@/lib/redeem-code";
 import { createClient } from "@/lib/supabase/client";
 import { formatAuthError } from "@/lib/user-facing-errors";
 
@@ -17,13 +22,21 @@ export default function VerifyEmailPage() {
   const [error, setError] = useState<string | null>(null);
   const initialSendDone = useRef(false);
 
+  function pathAfterConfirmation(): string {
+    const redeemCode = readRememberedRedeemCode();
+    return redeemCode ? redeemPath(redeemCode) : "/auth";
+  }
+
   async function sendVerificationEmail(email: string) {
     const supabase = createClient();
+    const redeemCode = readRememberedRedeemCode();
     const { error: resendError } = await supabase.auth.resend({
       type: "signup",
       email,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        emailRedirectTo: redeemCode
+          ? redeemAuthCallbackUrl(window.location.origin, redeemCode)
+          : `${window.location.origin}/auth/callback`,
       },
     });
 
@@ -49,7 +62,7 @@ export default function VerifyEmailPage() {
       setSessionEmail(session.user.email);
 
       if (session.user.email_confirmed_at) {
-        router.replace("/auth");
+        router.replace(pathAfterConfirmation());
         return;
       }
 
@@ -74,7 +87,7 @@ export default function VerifyEmailPage() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user?.email_confirmed_at) {
-        router.replace("/auth");
+        router.replace(pathAfterConfirmation());
       }
     });
 
@@ -127,10 +140,10 @@ export default function VerifyEmailPage() {
                 Please log in to verify your email.
               </p>
               <Link
-                href="/auth"
+                href={readRememberedRedeemCode() ? pathAfterConfirmation() : "/auth"}
                 className="mt-6 inline-block w-full rounded-lg bg-accent px-4 py-3 text-center text-sm font-semibold text-white transition hover:bg-accent-hover"
               >
-                Log In
+                {readRememberedRedeemCode() ? "Continue" : "Log In"}
               </Link>
             </>
           ) : (
@@ -158,10 +171,16 @@ export default function VerifyEmailPage() {
               </button>
 
               <Link
-                href="/analyze"
+                href={
+                  readRememberedRedeemCode()
+                    ? redeemPath(readRememberedRedeemCode())
+                    : "/analyze"
+                }
                 className="mt-4 inline-block w-full text-center text-sm font-medium text-accent transition hover:text-accent-hover"
               >
-                Continue to Analyze
+                {readRememberedRedeemCode()
+                  ? "Continue to redeem your code"
+                  : "Continue to Analyze"}
               </Link>
             </>
           )}
