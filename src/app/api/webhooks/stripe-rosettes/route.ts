@@ -2,6 +2,13 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 
 import { sendAdminAlert } from "@/lib/email/admin-alerts";
+import {
+  findGiftCardProduct,
+  generateGiftCardCode,
+  giftCardCreditColumns,
+  isGiftCardDesign,
+  isValidGiftCardEmail,
+} from "@/lib/stripe/gift-cards";
 import { findRosettePack } from "@/lib/stripe/rosette-packs";
 import { supabaseAdmin } from "@/lib/supabase";
 
@@ -182,6 +189,176 @@ async function sendFulfillmentAlert(
   );
 }
 
+function isDuplicateKeyError(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === "23505" ||
+    (typeof error.message === "string" &&
+      error.message.toLowerCase().includes("duplicate"))
+  );
+}
+
+async function fulfillGiftCardCheckout(
+  session: Stripe.Checkout.Session,
+  event: Stripe.Event,
+) {
+  const productId = session.metadata?.product?.trim() ?? "";
+  const design = session.metadata?.design?.trim() ?? "";
+  const recipientName = session.metadata?.recipient_name?.trim() ?? "";
+  const recipientEmail = session.metadata?.recipient_email?.trim() ?? "";
+  const fromName = session.metadata?.from_name?.trim() ?? "";
+  const message = session.metadata?.message?.trim() ?? "";
+  const buyerEmail =
+    session.customer_details?.email?.trim() ||
+    session.customer_email?.trim() ||
+    null;
+  const product = findGiftCardProduct(productId);
+  const baseLog = {
+    eventId: event.id,
+    eventType: event.type,
+    sessionId: session.id,
+    kind: "gift_card",
+    product: productId || null,
+    design: design || null,
+    amountTotal: session.amount_total ?? null,
+    paymentStatus: session.payment_status ?? null,
+    buyerEmail,
+  };
+
+  logWebhook("info", "gift card checkout.session.completed received", baseLog);
+
+  if (
+    !product ||
+    !isGiftCardDesign(design) ||
+    !recipientName ||
+    !isValidGiftCardEmail(recipientEmail) ||
+    !fromName
+  ) {
+    logWebhook("error", "invalid gift card session metadata", {
+      ...baseLog,
+      metadata: session.metadata ?? null,
+    });
+    await sendFulfillmentAlert(
+      session,
+      event.type,
+      undefined,
+      "Invalid gift card checkout session metadata",
+    );
+    return NextResponse.json(
+      { error: "Invalid gift card session metadata" },
+      { status: 400 },
+    );
+  }
+
+  const { data: existingGiftCard, error: idempotencyLookupError } =
+    await supabaseAdmin
+      .from("gift_codes")
+      .select("id")
+      .eq("stripe_session_id", session.id)
+      .maybeSingle();
+
+  if (idempotencyLookupError) {
+    logWebhook("error", "gift card idempotency lookup failed", {
+      ...baseLog,
+      error: idempotencyLookupError.message,
+    });
+    await sendFulfillmentAlert(
+      session,
+      event.type,
+      undefined,
+      "gift card idempotency lookup",
+    );
+    return NextResponse.json(
+      { error: idempotencyLookupError.message },
+      { status: 500 },
+    );
+  }
+
+  if (existingGiftCard) {
+    logWebhook("info", "duplicate gift card checkout session — already fulfilled", baseLog);
+    return NextResponse.json({ received: true, duplicate: true });
+  }
+
+  const creditColumns = giftCardCreditColumns(product);
+  let lastInsertError: { code?: string; message?: string } | null = null;
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const code = generateGiftCardCode();
+    const { error: insertError } = await supabaseAdmin.from("gift_codes").insert({
+      code,
+      type: "gift",
+      design,
+      ...creditColumns,
+      recipient_name: recipientName,
+      recipient_email: recipientEmail,
+      from_name: fromName,
+      message,
+      buyer_email: buyerEmail,
+      stripe_session_id: session.id,
+    });
+
+    if (!insertError) {
+      logWebhook("info", "gift card created successfully", {
+        ...baseLog,
+        creditColumn: product.creditColumn,
+      });
+      return NextResponse.json({ received: true });
+    }
+
+    lastInsertError = insertError;
+
+    if (!isDuplicateKeyError(insertError)) {
+      break;
+    }
+
+    const { data: racedGiftCard, error: raceLookupError } = await supabaseAdmin
+      .from("gift_codes")
+      .select("id")
+      .eq("stripe_session_id", session.id)
+      .maybeSingle();
+
+    if (raceLookupError) {
+      logWebhook("error", "gift card duplicate lookup failed", {
+        ...baseLog,
+        error: raceLookupError.message,
+      });
+      await sendFulfillmentAlert(
+        session,
+        event.type,
+        undefined,
+        "gift card duplicate lookup",
+      );
+      return NextResponse.json(
+        { error: raceLookupError.message },
+        { status: 500 },
+      );
+    }
+
+    if (racedGiftCard) {
+      logWebhook(
+        "info",
+        "duplicate gift card checkout session — already fulfilled",
+        baseLog,
+      );
+      return NextResponse.json({ received: true, duplicate: true });
+    }
+  }
+
+  logWebhook("error", "gift card insert failed", {
+    ...baseLog,
+    error: lastInsertError?.message ?? "unknown insert error",
+  });
+  await sendFulfillmentAlert(
+    session,
+    event.type,
+    undefined,
+    "gift_codes insert",
+  );
+  return NextResponse.json(
+    { error: lastInsertError?.message ?? "Failed to create gift card" },
+    { status: 500 },
+  );
+}
+
 export async function POST(request: Request) {
   const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
@@ -234,6 +411,11 @@ export async function POST(request: Request) {
   }
 
   const session = event.data.object as Stripe.Checkout.Session;
+
+  if (session.metadata?.kind === "gift_card") {
+    return fulfillGiftCardCheckout(session, event);
+  }
+
   const userId = session.metadata?.userId?.trim();
   const cartItems = parseCartItems(session);
   const packIds = cartItems?.map((item) => item.packId);
