@@ -15,6 +15,11 @@ const nextConfig: NextConfig = {
     "/api/progenxai/analyze": sharpNativeIncludes,
     "/api/admin/reexport-all": sharpNativeIncludes,
     "/api/admin/calibration/save": sharpNativeIncludes,
+    "/api/webhooks/stripe-rosettes": [
+      ...sharpNativeIncludes,
+      "./src/lib/gift-cards/fonts/**/*",
+      "./public/gift-cards/**/*",
+    ],
   },
   experimental: {
     proxyClientMaxBodySize: "50mb",

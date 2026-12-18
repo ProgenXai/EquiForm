@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 
 import { sendAdminAlert } from "@/lib/email/admin-alerts";
+import { sendGiftCardCertificateEmails } from "@/lib/gift-cards/send-gift-card-email";
 import {
   generateGiftCardCode,
   giftCardCreditsFromMetadata,
@@ -12,6 +13,7 @@ import { findRosettePack } from "@/lib/stripe/rosette-packs";
 import { supabaseAdmin } from "@/lib/supabase";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 type BalanceColumn =
   | "single_view_balance"
@@ -196,6 +198,76 @@ function isDuplicateKeyError(error: { code?: string; message?: string }): boolea
   );
 }
 
+const GIFT_CARD_EMAIL_COLUMNS =
+  "id, code, design, single_view, single_view_3d, full_report, full_report_3d, recipient_name, recipient_email, from_name, message, buyer_email, emailed_at";
+
+type GiftCardEmailRow = {
+  id: string;
+  code: string;
+  design: string;
+  single_view: number;
+  single_view_3d: number;
+  full_report: number;
+  full_report_3d: number;
+  recipient_name: string;
+  recipient_email: string;
+  from_name: string;
+  message: string | null;
+  buyer_email: string | null;
+  emailed_at: string | null;
+};
+
+async function deliverGiftCardEmail(row: GiftCardEmailRow): Promise<void> {
+  if (row.emailed_at) {
+    return;
+  }
+
+  const { data: claimed, error: claimError } = await supabaseAdmin
+    .from("gift_codes")
+    .update({ emailed_at: new Date().toISOString() })
+    .eq("id", row.id)
+    .is("emailed_at", null)
+    .select("id")
+    .maybeSingle();
+
+  if (claimError) {
+    console.error("[gift-cards] failed to claim email send:", claimError);
+    return;
+  }
+
+  if (!claimed) {
+    return;
+  }
+
+  try {
+    await sendGiftCardCertificateEmails({
+      design: row.design,
+      code: row.code,
+      recipientName: row.recipient_name,
+      recipientEmail: row.recipient_email,
+      fromName: row.from_name,
+      message: row.message ?? "",
+      buyerEmail: row.buyer_email,
+      credits: {
+        single_view: row.single_view,
+        single_view_3d: row.single_view_3d,
+        full_report: row.full_report,
+        full_report_3d: row.full_report_3d,
+      },
+    });
+  } catch (error) {
+    console.error("[gift-cards] email failed:", error);
+    const { error: resetError } = await supabaseAdmin
+      .from("gift_codes")
+      .update({ emailed_at: null })
+      .eq("id", row.id);
+
+    if (resetError) {
+      console.error("[gift-cards] failed to clear emailed_at:", resetError);
+    }
+  }
+}
+
 async function fulfillGiftCardCheckout(
   session: Stripe.Checkout.Session,
   event: Stripe.Event,
@@ -257,7 +329,7 @@ async function fulfillGiftCardCheckout(
   const { data: existingGiftCard, error: idempotencyLookupError } =
     await supabaseAdmin
       .from("gift_codes")
-      .select("id")
+      .select(GIFT_CARD_EMAIL_COLUMNS)
       .eq("stripe_session_id", session.id)
       .maybeSingle();
 
@@ -280,6 +352,7 @@ async function fulfillGiftCardCheckout(
 
   if (existingGiftCard) {
     logWebhook("info", "duplicate gift card checkout session — already fulfilled", baseLog);
+    await deliverGiftCardEmail(existingGiftCard as GiftCardEmailRow);
     return NextResponse.json({ received: true, duplicate: true });
   }
 
@@ -287,36 +360,41 @@ async function fulfillGiftCardCheckout(
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = generateGiftCardCode();
-    const { error: insertError } = await supabaseAdmin.from("gift_codes").insert({
-      code,
-      type: "gift",
-      design,
-      ...creditColumns,
-      recipient_name: recipientName,
-      recipient_email: recipientEmail,
-      from_name: fromName,
-      message,
-      buyer_email: buyerEmail,
-      stripe_session_id: session.id,
-    });
+    const { data: insertedGiftCard, error: insertError } = await supabaseAdmin
+      .from("gift_codes")
+      .insert({
+        code,
+        type: "gift",
+        design,
+        ...creditColumns,
+        recipient_name: recipientName,
+        recipient_email: recipientEmail,
+        from_name: fromName,
+        message,
+        buyer_email: buyerEmail,
+        stripe_session_id: session.id,
+      })
+      .select(GIFT_CARD_EMAIL_COLUMNS)
+      .single();
 
-    if (!insertError) {
+    if (!insertError && insertedGiftCard) {
       logWebhook("info", "gift card created successfully", {
         ...baseLog,
         creditColumns,
       });
+      await deliverGiftCardEmail(insertedGiftCard as GiftCardEmailRow);
       return NextResponse.json({ received: true });
     }
 
     lastInsertError = insertError;
 
-    if (!isDuplicateKeyError(insertError)) {
+    if (!insertError || !isDuplicateKeyError(insertError)) {
       break;
     }
 
     const { data: racedGiftCard, error: raceLookupError } = await supabaseAdmin
       .from("gift_codes")
-      .select("id")
+      .select(GIFT_CARD_EMAIL_COLUMNS)
       .eq("stripe_session_id", session.id)
       .maybeSingle();
 
@@ -343,6 +421,7 @@ async function fulfillGiftCardCheckout(
         "duplicate gift card checkout session — already fulfilled",
         baseLog,
       );
+      await deliverGiftCardEmail(racedGiftCard as GiftCardEmailRow);
       return NextResponse.json({ received: true, duplicate: true });
     }
   }
