@@ -13,11 +13,13 @@ import {
   getNonZeroCreditRows,
 } from "@/lib/credit-balances";
 import { fetchWelcomeName } from "@/lib/get-welcome-name";
+import { normalizeRedeemCode } from "@/lib/redeem-code";
 import {
   AUTH_LOAD_ERROR_MESSAGE,
   bootstrapAuthSession,
 } from "@/lib/supabase/bootstrap-auth-session";
 import { createClient } from "@/lib/supabase/client";
+import { USER_FACING } from "@/lib/user-facing-errors";
 
 type BalanceResponse = {
   single_view_balance?: number;
@@ -72,6 +74,10 @@ export default function HomePage() {
   const [balances, setBalances] = useState<CreditBalances | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [recentReport, setRecentReport] = useState<RecentReport | null>(null);
+  const [redeemCode, setRedeemCode] = useState("");
+  const [redeemLoading, setRedeemLoading] = useState(false);
+  const [redeemError, setRedeemError] = useState<string | null>(null);
+  const [redeemSuccess, setRedeemSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     const cleanup = bootstrapAuthSession({
@@ -131,6 +137,55 @@ export default function HomePage() {
   const creditRows =
     balances === null ? [] : getNonZeroCreditRows(balances);
 
+  async function handleRedeem(event: React.FormEvent) {
+    event.preventDefault();
+    setRedeemError(null);
+    setRedeemSuccess(null);
+
+    const code = normalizeRedeemCode(redeemCode);
+    setRedeemCode(code);
+    setRedeemLoading(true);
+
+    try {
+      const supabase = createClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token) {
+        router.replace("/auth");
+        return;
+      }
+
+      const response = await fetch("/api/gift-cards/redeem", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ code }),
+      });
+      const data = (await response.json()) as {
+        message?: string;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        throw new Error(data.error || USER_FACING.generic);
+      }
+
+      setRedeemSuccess(data.message || "Code redeemed.");
+      setRedeemCode("");
+      setBalances(await fetchCreditBalances(session, supabase));
+    } catch (error) {
+      setRedeemError(
+        error instanceof Error ? error.message : USER_FACING.generic,
+      );
+    } finally {
+      setRedeemLoading(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-black text-zinc-100">
       <AppHamburgerMenu />
@@ -189,6 +244,54 @@ export default function HomePage() {
                   </p>
                 )}
               </div>
+            </section>
+
+            <section className="mt-6 rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-6">
+              <h2 className="text-center text-lg font-semibold leading-snug text-white">
+                Redeem a coupon or gift card code
+              </h2>
+              <form
+                onSubmit={(event) => void handleRedeem(event)}
+                className="mt-5"
+              >
+                <label
+                  htmlFor="home-redeem-code"
+                  className="mb-2 block text-xs font-medium text-zinc-400"
+                >
+                  Code
+                </label>
+                <input
+                  id="home-redeem-code"
+                  type="text"
+                  value={redeemCode}
+                  onChange={(event) => {
+                    setRedeemCode(event.target.value);
+                    if (redeemError) setRedeemError(null);
+                  }}
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  required
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-3 text-base text-zinc-100 focus:border-accent focus:outline-none"
+                />
+                {redeemSuccess ? (
+                  <p className="mt-4 text-sm font-medium text-white" role="status">
+                    {redeemSuccess}
+                  </p>
+                ) : null}
+                {redeemError ? (
+                  <p className="mt-4 text-sm text-red-400" role="alert">
+                    {redeemError}
+                  </p>
+                ) : null}
+                <button
+                  type="submit"
+                  disabled={redeemLoading}
+                  className="mt-4 w-full rounded-lg bg-accent px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {redeemLoading ? "Redeeming…" : "Redeem"}
+                </button>
+              </form>
             </section>
 
             <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
