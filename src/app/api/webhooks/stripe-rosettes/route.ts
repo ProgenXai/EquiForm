@@ -3,11 +3,9 @@ import Stripe from "stripe";
 
 import { sendAdminAlert } from "@/lib/email/admin-alerts";
 import {
-  findGiftCardProduct,
   generateGiftCardCode,
-  giftCardCreditColumns,
+  giftCardCreditsFromMetadata,
   isGiftCardDesign,
-  parseGiftCardQuantity,
   isValidGiftCardEmail,
 } from "@/lib/stripe/gift-cards";
 import { findRosettePack } from "@/lib/stripe/rosette-packs";
@@ -202,7 +200,6 @@ async function fulfillGiftCardCheckout(
   session: Stripe.Checkout.Session,
   event: Stripe.Event,
 ) {
-  const productId = session.metadata?.product?.trim() ?? "";
   const design = session.metadata?.design?.trim() ?? "";
   const recipientName = session.metadata?.recipient_name?.trim() ?? "";
   const recipientEmail = session.metadata?.recipient_email?.trim() ?? "";
@@ -212,19 +209,20 @@ async function fulfillGiftCardCheckout(
     session.customer_details?.email?.trim() ||
     session.customer_email?.trim() ||
     null;
-  const quantityValue = session.metadata?.quantity;
-  const quantity =
-    quantityValue == null || quantityValue.trim() === ""
-      ? 1
-      : parseGiftCardQuantity(quantityValue);
-  const product = findGiftCardProduct(productId);
+  const creditColumns = giftCardCreditsFromMetadata(session.metadata);
   const baseLog = {
     eventId: event.id,
     eventType: event.type,
     sessionId: session.id,
     kind: "gift_card",
-    product: productId || null,
-    quantity: quantity ?? quantityValue ?? null,
+    product: session.metadata?.product?.trim() || null,
+    quantity: session.metadata?.quantity?.trim() || null,
+    single_view: creditColumns?.single_view ?? session.metadata?.single_view ?? null,
+    single_view_3d:
+      creditColumns?.single_view_3d ?? session.metadata?.single_view_3d ?? null,
+    full_report: creditColumns?.full_report ?? session.metadata?.full_report ?? null,
+    full_report_3d:
+      creditColumns?.full_report_3d ?? session.metadata?.full_report_3d ?? null,
     design: design || null,
     amountTotal: session.amount_total ?? null,
     paymentStatus: session.payment_status ?? null,
@@ -234,8 +232,7 @@ async function fulfillGiftCardCheckout(
   logWebhook("info", "gift card checkout.session.completed received", baseLog);
 
   if (
-    !product ||
-    quantity === null ||
+    !creditColumns ||
     !isGiftCardDesign(design) ||
     !recipientName ||
     !isValidGiftCardEmail(recipientEmail) ||
@@ -286,7 +283,6 @@ async function fulfillGiftCardCheckout(
     return NextResponse.json({ received: true, duplicate: true });
   }
 
-  const creditColumns = giftCardCreditColumns(product, quantity);
   let lastInsertError: { code?: string; message?: string } | null = null;
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -307,8 +303,7 @@ async function fulfillGiftCardCheckout(
     if (!insertError) {
       logWebhook("info", "gift card created successfully", {
         ...baseLog,
-        creditColumn: product.creditColumn,
-        quantity,
+        creditColumns,
       });
       return NextResponse.json({ received: true });
     }

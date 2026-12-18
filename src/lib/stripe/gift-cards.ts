@@ -71,7 +71,18 @@ export const GIFT_CARD_PRODUCT_OPTIONS = GIFT_CARD_PRODUCT_IDS.map(
 const GIFT_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export const GIFT_CARD_MIN_QUANTITY = 1;
+export const GIFT_CARD_MIN_ITEM_QUANTITY = 0;
 export const GIFT_CARD_MAX_QUANTITY = 10;
+
+export type GiftCardQuantities = Record<GiftCardProductId, number>;
+
+export const EMPTY_GIFT_CARD_QUANTITIES: GiftCardQuantities = {
+  single_view: 0,
+  single_view_3d: 0,
+  full_report: 0,
+  full_report_3d: 0,
+};
+
 export const GIFT_CARD_NAME_MAX_LENGTH = 100;
 export const GIFT_CARD_EMAIL_MAX_LENGTH = 254;
 export const GIFT_CARD_MESSAGE_MAX_LENGTH = 450;
@@ -119,19 +130,23 @@ export function generateGiftCardCode(): string {
   return `GIFT-${randomGiftCodeChunk()}-${randomGiftCodeChunk()}`;
 }
 
-export function parseGiftCardQuantity(value: unknown): number | null {
-  let quantity: number;
-
+function parseWholeNumber(value: unknown): number | null {
   if (typeof value === "number") {
-    quantity = value;
-  } else if (typeof value === "string" && /^\d+$/.test(value.trim())) {
-    quantity = Number(value.trim());
-  } else {
-    return null;
+    return Number.isInteger(value) ? value : null;
   }
 
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    return Number(value.trim());
+  }
+
+  return null;
+}
+
+export function parseGiftCardQuantity(value: unknown): number | null {
+  const quantity = parseWholeNumber(value);
+
   if (
-    !Number.isInteger(quantity) ||
+    quantity === null ||
     quantity < GIFT_CARD_MIN_QUANTITY ||
     quantity > GIFT_CARD_MAX_QUANTITY
   ) {
@@ -139,6 +154,54 @@ export function parseGiftCardQuantity(value: unknown): number | null {
   }
 
   return quantity;
+}
+
+export function parseGiftCardItemQuantity(value: unknown): number | null {
+  const quantity = parseWholeNumber(value);
+
+  if (
+    quantity === null ||
+    quantity < GIFT_CARD_MIN_ITEM_QUANTITY ||
+    quantity > GIFT_CARD_MAX_QUANTITY
+  ) {
+    return null;
+  }
+
+  return quantity;
+}
+
+export function giftCardQuantityTotal(quantities: GiftCardQuantities): number {
+  return GIFT_CARD_PRODUCT_IDS.reduce(
+    (total, productId) => total + quantities[productId],
+    0,
+  );
+}
+
+export function parseGiftCardQuantities(
+  value: unknown,
+): GiftCardQuantities | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const source = value as Record<string, unknown>;
+  const quantities = { ...EMPTY_GIFT_CARD_QUANTITIES };
+
+  for (const productId of GIFT_CARD_PRODUCT_IDS) {
+    const quantity = parseGiftCardItemQuantity(source[productId]);
+
+    if (quantity === null) {
+      return null;
+    }
+
+    quantities[productId] = quantity;
+  }
+
+  if (giftCardQuantityTotal(quantities) < 1) {
+    return null;
+  }
+
+  return quantities;
 }
 
 export function giftCardCreditColumns(
@@ -153,7 +216,79 @@ export function giftCardCreditColumns(
   };
 }
 
+export function giftCardCreditColumnsFromQuantities(
+  quantities: GiftCardQuantities,
+): Record<GiftCardCreditColumn, number> {
+  return {
+    single_view: quantities.single_view,
+    single_view_3d: quantities.single_view_3d,
+    full_report: quantities.full_report,
+    full_report_3d: quantities.full_report_3d,
+  };
+}
+
+export function giftCardOrderTotalCents(quantities: GiftCardQuantities): number {
+  return GIFT_CARD_PRODUCT_IDS.reduce(
+    (total, productId) =>
+      total + GIFT_CARD_PRODUCTS[productId].amountCents * quantities[productId],
+    0,
+  );
+}
+
 export function formatGiftCardDollars(cents: number): string {
   const dollars = cents / 100;
   return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
+}
+
+export function formatGiftCardOrderSummary(
+  quantities: GiftCardQuantities,
+): string {
+  const parts = GIFT_CARD_PRODUCT_IDS.filter(
+    (productId) => quantities[productId] > 0,
+  ).map(
+    (productId) =>
+      `${quantities[productId]} x ${GIFT_CARD_PRODUCTS[productId].name}`,
+  );
+
+  if (parts.length === 0) {
+    return "Select at least one report.";
+  }
+
+  return `${parts.join(" + ")} = ${formatGiftCardDollars(
+    giftCardOrderTotalCents(quantities),
+  )}`;
+}
+
+export function giftCardCreditsFromMetadata(
+  metadata: Record<string, string> | null | undefined,
+): Record<GiftCardCreditColumn, number> | null {
+  const meta = metadata ?? {};
+  const hasAnyNewQuantity = GIFT_CARD_PRODUCT_IDS.some((productId) => {
+    const value = meta[productId];
+    return value != null && value.trim() !== "";
+  });
+
+  if (hasAnyNewQuantity) {
+    const quantities = parseGiftCardQuantities({
+      single_view: meta.single_view,
+      single_view_3d: meta.single_view_3d,
+      full_report: meta.full_report,
+      full_report_3d: meta.full_report_3d,
+    });
+
+    return quantities ? giftCardCreditColumnsFromQuantities(quantities) : null;
+  }
+
+  const product = findGiftCardProduct(meta.product?.trim() ?? "");
+  const quantityValue = meta.quantity;
+  const quantity =
+    quantityValue == null || quantityValue.trim() === ""
+      ? 1
+      : parseGiftCardQuantity(quantityValue);
+
+  if (!product || quantity === null) {
+    return null;
+  }
+
+  return giftCardCreditColumns(product, quantity);
 }

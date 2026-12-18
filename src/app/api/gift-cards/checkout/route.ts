@@ -2,20 +2,20 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 
 import {
-  findGiftCardProduct,
   GIFT_CARD_MESSAGE_MAX_LENGTH,
   GIFT_CARD_NAME_MAX_LENGTH,
+  GIFT_CARD_PRODUCT_IDS,
+  GIFT_CARD_PRODUCTS,
   isGiftCardDesign,
   isValidGiftCardEmail,
-  parseGiftCardQuantity,
+  parseGiftCardQuantities,
 } from "@/lib/stripe/gift-cards";
 import { USER_FACING } from "@/lib/user-facing-errors";
 
 export const runtime = "nodejs";
 
 type CheckoutBody = {
-  product?: unknown;
-  quantity?: unknown;
+  quantities?: unknown;
   design?: unknown;
   recipient_name?: unknown;
   recipient_email?: unknown;
@@ -47,26 +47,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
-  const productId = asTrimmedString(body.product);
   const design = asTrimmedString(body.design);
   const recipientName = asTrimmedString(body.recipient_name);
   const recipientEmail = asTrimmedString(body.recipient_email).toLowerCase();
   const fromName = asTrimmedString(body.from_name);
   const message = asTrimmedString(body.message);
+  const quantities = parseGiftCardQuantities(body.quantities);
 
-  const product = findGiftCardProduct(productId);
-  const quantity = parseGiftCardQuantity(body.quantity);
-
-  if (!product) {
+  if (!quantities) {
     return NextResponse.json(
-      { error: "Please choose a gift card amount." },
-      { status: 400 },
-    );
-  }
-
-  if (quantity === null) {
-    return NextResponse.json(
-      { error: "Please choose a quantity from 1 to 10." },
+      {
+        error:
+          "Please choose a quantity from 0 to 10 for each report, with at least one report selected.",
+      },
       { status: 400 },
     );
   }
@@ -108,25 +101,32 @@ export async function POST(request: Request) {
 
   try {
     const stripe = new Stripe(secretKey);
+    const lineItems = GIFT_CARD_PRODUCT_IDS.filter(
+      (productId) => quantities[productId] > 0,
+    ).map((productId) => {
+      const product = GIFT_CARD_PRODUCTS[productId];
+
+      return {
+        price_data: {
+          currency: "usd",
+          unit_amount: product.amountCents,
+          product_data: {
+            name: `EquiForm Gift Card: ${product.name}`,
+          },
+        },
+        quantity: quantities[productId],
+      };
+    });
 
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
-      line_items: [
-        {
-          price_data: {
-            currency: "usd",
-            unit_amount: product.amountCents,
-            product_data: {
-              name: `EquiForm Gift Card: ${quantity} x ${product.name}`,
-            },
-          },
-          quantity,
-        },
-      ],
+      line_items: lineItems,
       metadata: {
         kind: "gift_card",
-        product: product.id,
-        quantity: String(quantity),
+        single_view: String(quantities.single_view),
+        single_view_3d: String(quantities.single_view_3d),
+        full_report: String(quantities.full_report),
+        full_report_3d: String(quantities.full_report_3d),
         design,
         recipient_name: recipientName,
         recipient_email: recipientEmail,

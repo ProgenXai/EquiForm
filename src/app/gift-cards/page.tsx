@@ -6,15 +6,17 @@ import { useState } from "react";
 
 import AppHamburgerMenu from "@/components/AppHamburgerMenu";
 import {
-  formatGiftCardDollars,
+  EMPTY_GIFT_CARD_QUANTITIES,
+  formatGiftCardOrderSummary,
   GIFT_CARD_DESIGNS,
   GIFT_CARD_MAX_QUANTITY,
   GIFT_CARD_MESSAGE_MAX_LENGTH,
-  GIFT_CARD_MIN_QUANTITY,
+  GIFT_CARD_MIN_ITEM_QUANTITY,
   GIFT_CARD_PRODUCT_OPTIONS,
-  GIFT_CARD_PRODUCTS,
+  giftCardQuantityTotal,
   type GiftCardDesign,
   type GiftCardProductId,
+  type GiftCardQuantities,
 } from "@/lib/stripe/gift-cards";
 import { formatPaymentError } from "@/lib/user-facing-errors";
 
@@ -22,8 +24,9 @@ const DEFAULT_GIFT_CARD_DESIGN: GiftCardDesign = GIFT_CARD_DESIGNS[0].name;
 
 export default function GiftCardsPage() {
   const router = useRouter();
-  const [product, setProduct] = useState<GiftCardProductId>("single_view");
-  const [quantity, setQuantity] = useState(GIFT_CARD_MIN_QUANTITY);
+  const [quantities, setQuantities] = useState<GiftCardQuantities>(
+    EMPTY_GIFT_CARD_QUANTITIES,
+  );
   const [design, setDesign] = useState<GiftCardDesign>(DEFAULT_GIFT_CARD_DESIGN);
   const [recipientName, setRecipientName] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
@@ -31,19 +34,36 @@ export default function GiftCardsPage() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const selectedCount = giftCardQuantityTotal(quantities);
+
+  function changeQuantity(productId: GiftCardProductId, delta: number) {
+    setQuantities((current) => {
+      const next = Math.min(
+        GIFT_CARD_MAX_QUANTITY,
+        Math.max(GIFT_CARD_MIN_ITEM_QUANTITY, current[productId] + delta),
+      );
+
+      return { ...current, [productId]: next };
+    });
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    setLoading(true);
     setError(null);
+
+    if (selectedCount < 1) {
+      setError("Please choose at least one report.");
+      return;
+    }
+
+    setLoading(true);
 
     try {
       const response = await fetch("/api/gift-cards/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          product,
-          quantity,
+          quantities,
           design,
           recipient_name: recipientName.trim(),
           recipient_email: recipientEmail.trim(),
@@ -102,63 +122,60 @@ export default function GiftCardsPage() {
 
         <form
           onSubmit={(event) => void handleSubmit(event)}
-          className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6"
+          className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-6"
         >
           <div className="space-y-4">
-            <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
-              <div>
-                <label
-                  htmlFor="gift-card-amount"
-                  className="mb-2 block text-xs font-medium text-zinc-400"
-                >
-                  Gift card amount
-                </label>
-                <select
-                  id="gift-card-amount"
-                  value={product}
-                  onChange={(event) =>
-                    setProduct(event.target.value as GiftCardProductId)
-                  }
-                  required
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
-                >
-                  {GIFT_CARD_PRODUCT_OPTIONS.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.priceDisplay} {option.name}
-                    </option>
-                  ))}
-                </select>
+            <fieldset>
+              <legend className="mb-2 text-xs font-medium text-zinc-400">
+                Reports
+              </legend>
+              <div className="space-y-2">
+                {GIFT_CARD_PRODUCT_OPTIONS.map((option) => {
+                  const quantity = quantities[option.id];
+
+                  return (
+                    <div
+                      key={option.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-white">
+                          {option.priceDisplay} {option.name}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Decrease ${option.name} quantity`}
+                          disabled={quantity <= GIFT_CARD_MIN_ITEM_QUANTITY}
+                          onClick={() => changeQuantity(option.id, -1)}
+                          className="flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-700 text-lg text-white transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          −
+                        </button>
+                        <span
+                          className="w-8 text-center text-sm font-semibold text-white"
+                          aria-live="polite"
+                        >
+                          {quantity}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Increase ${option.name} quantity`}
+                          disabled={quantity >= GIFT_CARD_MAX_QUANTITY}
+                          onClick={() => changeQuantity(option.id, 1)}
+                          className="flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-700 text-lg text-white transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              <div>
-                <label
-                  htmlFor="gift-card-quantity"
-                  className="mb-2 block text-xs font-medium text-zinc-400"
-                >
-                  Quantity
-                </label>
-                <select
-                  id="gift-card-quantity"
-                  value={quantity}
-                  onChange={(event) => setQuantity(Number(event.target.value))}
-                  required
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
-                >
-                  {Array.from(
-                    { length: GIFT_CARD_MAX_QUANTITY - GIFT_CARD_MIN_QUANTITY + 1 },
-                    (_, index) => GIFT_CARD_MIN_QUANTITY + index,
-                  ).map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+            </fieldset>
             <p className="text-sm font-semibold text-white" aria-live="polite">
-              {quantity} x {GIFT_CARD_PRODUCTS[product].name} ={" "}
-              {formatGiftCardDollars(
-                GIFT_CARD_PRODUCTS[product].amountCents * quantity,
-              )}
+              {formatGiftCardOrderSummary(quantities)}
             </p>
 
             <fieldset>
@@ -283,7 +300,7 @@ export default function GiftCardsPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || selectedCount < 1}
             className="mt-6 w-full rounded-lg bg-accent px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             {loading ? "Redirecting to checkout…" : "Continue to checkout"}
