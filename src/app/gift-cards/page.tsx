@@ -35,6 +35,9 @@ export default function GiftCardsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const selectedCount = giftCardQuantityTotal(quantities);
+  const selectedDesign =
+    GIFT_CARD_DESIGNS.find((option) => option.name === design) ??
+    GIFT_CARD_DESIGNS[0];
 
   function changeQuantity(productId: GiftCardProductId, delta: number) {
     setQuantities((current) => {
@@ -178,48 +181,36 @@ export default function GiftCardsPage() {
               {formatGiftCardOrderSummary(quantities)}
             </p>
 
-            <fieldset>
-              <legend className="mb-2 text-xs font-medium text-zinc-400">
-                Design
-              </legend>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {GIFT_CARD_DESIGNS.map((option) => {
-                  const selected = design === option.name;
-
-                  return (
-                    <button
-                      key={option.name}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setDesign(option.name)}
-                      className={`overflow-hidden rounded-lg border-2 bg-zinc-950 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                        selected
-                          ? "border-accent ring-2 ring-accent/50"
-                          : "border-zinc-700 active:border-zinc-500"
-                      }`}
-                    >
-                      <Image
-                        src={option.imagePath}
-                        alt={`${option.label} gift card`}
-                        width={1536}
-                        height={1024}
-                        sizes="(max-width: 640px) calc(100vw - 3rem), 15rem"
-                        loading="lazy"
-                        className="h-auto w-full"
-                      />
-                      <span className="flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-white">
-                        <span>{option.label}</span>
-                        {selected ? (
-                          <span className="text-xs font-semibold text-accent">
-                            Selected
-                          </span>
-                        ) : null}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
+            <div>
+              <label
+                htmlFor="gift-card-occasion"
+                className="mb-2 block text-xs font-medium text-zinc-400"
+              >
+                Occasion
+              </label>
+              <select
+                id="gift-card-occasion"
+                value={design}
+                onChange={(event) =>
+                  setDesign(event.target.value as GiftCardDesign)
+                }
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-3 text-base text-zinc-100 focus:border-accent focus:outline-none"
+              >
+                {GIFT_CARD_DESIGNS.map((option) => (
+                  <option key={option.name} value={option.name}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <Image
+                src={selectedDesign.imagePath}
+                alt={`${selectedDesign.label} gift card`}
+                width={1536}
+                height={1024}
+                sizes="(max-width: 640px) calc(100vw - 4rem), 27rem"
+                className="mt-3 h-auto w-full rounded-lg"
+              />
+            </div>
 
             <div>
               <label
