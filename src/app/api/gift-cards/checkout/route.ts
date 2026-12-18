@@ -7,6 +7,7 @@ import {
   GIFT_CARD_NAME_MAX_LENGTH,
   isGiftCardDesign,
   isValidGiftCardEmail,
+  parseGiftCardQuantity,
 } from "@/lib/stripe/gift-cards";
 import { USER_FACING } from "@/lib/user-facing-errors";
 
@@ -14,6 +15,7 @@ export const runtime = "nodejs";
 
 type CheckoutBody = {
   product?: unknown;
+  quantity?: unknown;
   design?: unknown;
   recipient_name?: unknown;
   recipient_email?: unknown;
@@ -53,10 +55,18 @@ export async function POST(request: Request) {
   const message = asTrimmedString(body.message);
 
   const product = findGiftCardProduct(productId);
+  const quantity = parseGiftCardQuantity(body.quantity);
 
   if (!product) {
     return NextResponse.json(
       { error: "Please choose a gift card amount." },
+      { status: 400 },
+    );
+  }
+
+  if (quantity === null) {
+    return NextResponse.json(
+      { error: "Please choose a quantity from 1 to 10." },
       { status: 400 },
     );
   }
@@ -107,15 +117,16 @@ export async function POST(request: Request) {
             currency: "usd",
             unit_amount: product.amountCents,
             product_data: {
-              name: `EquiForm Gift Card — ${product.name}`,
+              name: `EquiForm Gift Card: ${quantity} x ${product.name}`,
             },
           },
-          quantity: 1,
+          quantity,
         },
       ],
       metadata: {
         kind: "gift_card",
         product: product.id,
+        quantity: String(quantity),
         design,
         recipient_name: recipientName,
         recipient_email: recipientEmail,

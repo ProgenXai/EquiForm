@@ -6,9 +6,13 @@ import { useState } from "react";
 
 import AppHamburgerMenu from "@/components/AppHamburgerMenu";
 import {
+  formatGiftCardDollars,
   GIFT_CARD_DESIGNS,
+  GIFT_CARD_MAX_QUANTITY,
   GIFT_CARD_MESSAGE_MAX_LENGTH,
+  GIFT_CARD_MIN_QUANTITY,
   GIFT_CARD_PRODUCT_OPTIONS,
+  GIFT_CARD_PRODUCTS,
   type GiftCardDesign,
   type GiftCardProductId,
 } from "@/lib/stripe/gift-cards";
@@ -19,6 +23,7 @@ const DEFAULT_GIFT_CARD_DESIGN: GiftCardDesign = GIFT_CARD_DESIGNS[0].name;
 export default function GiftCardsPage() {
   const router = useRouter();
   const [product, setProduct] = useState<GiftCardProductId>("single_view");
+  const [quantity, setQuantity] = useState(GIFT_CARD_MIN_QUANTITY);
   const [design, setDesign] = useState<GiftCardDesign>(DEFAULT_GIFT_CARD_DESIGN);
   const [recipientName, setRecipientName] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
@@ -38,6 +43,7 @@ export default function GiftCardsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           product,
+          quantity,
           design,
           recipient_name: recipientName.trim(),
           recipient_email: recipientEmail.trim(),
@@ -99,29 +105,61 @@ export default function GiftCardsPage() {
           className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6"
         >
           <div className="space-y-4">
-            <div>
-              <label
-                htmlFor="gift-card-amount"
-                className="mb-2 block text-xs font-medium text-zinc-400"
-              >
-                Gift card amount
-              </label>
-              <select
-                id="gift-card-amount"
-                value={product}
-                onChange={(event) =>
-                  setProduct(event.target.value as GiftCardProductId)
-                }
-                required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
-              >
-                {GIFT_CARD_PRODUCT_OPTIONS.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.priceDisplay} {option.name}
-                  </option>
-                ))}
-              </select>
+            <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
+              <div>
+                <label
+                  htmlFor="gift-card-amount"
+                  className="mb-2 block text-xs font-medium text-zinc-400"
+                >
+                  Gift card amount
+                </label>
+                <select
+                  id="gift-card-amount"
+                  value={product}
+                  onChange={(event) =>
+                    setProduct(event.target.value as GiftCardProductId)
+                  }
+                  required
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
+                >
+                  {GIFT_CARD_PRODUCT_OPTIONS.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.priceDisplay} {option.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="gift-card-quantity"
+                  className="mb-2 block text-xs font-medium text-zinc-400"
+                >
+                  Quantity
+                </label>
+                <select
+                  id="gift-card-quantity"
+                  value={quantity}
+                  onChange={(event) => setQuantity(Number(event.target.value))}
+                  required
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
+                >
+                  {Array.from(
+                    { length: GIFT_CARD_MAX_QUANTITY - GIFT_CARD_MIN_QUANTITY + 1 },
+                    (_, index) => GIFT_CARD_MIN_QUANTITY + index,
+                  ).map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
+            <p className="text-sm font-semibold text-white" aria-live="polite">
+              {quantity} x {GIFT_CARD_PRODUCTS[product].name} ={" "}
+              {formatGiftCardDollars(
+                GIFT_CARD_PRODUCTS[product].amountCents * quantity,
+              )}
+            </p>
 
             <fieldset>
               <legend className="mb-2 text-xs font-medium text-zinc-400">

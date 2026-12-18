@@ -7,6 +7,7 @@ import {
   generateGiftCardCode,
   giftCardCreditColumns,
   isGiftCardDesign,
+  parseGiftCardQuantity,
   isValidGiftCardEmail,
 } from "@/lib/stripe/gift-cards";
 import { findRosettePack } from "@/lib/stripe/rosette-packs";
@@ -211,6 +212,11 @@ async function fulfillGiftCardCheckout(
     session.customer_details?.email?.trim() ||
     session.customer_email?.trim() ||
     null;
+  const quantityValue = session.metadata?.quantity;
+  const quantity =
+    quantityValue == null || quantityValue.trim() === ""
+      ? 1
+      : parseGiftCardQuantity(quantityValue);
   const product = findGiftCardProduct(productId);
   const baseLog = {
     eventId: event.id,
@@ -218,6 +224,7 @@ async function fulfillGiftCardCheckout(
     sessionId: session.id,
     kind: "gift_card",
     product: productId || null,
+    quantity: quantity ?? quantityValue ?? null,
     design: design || null,
     amountTotal: session.amount_total ?? null,
     paymentStatus: session.payment_status ?? null,
@@ -228,6 +235,7 @@ async function fulfillGiftCardCheckout(
 
   if (
     !product ||
+    quantity === null ||
     !isGiftCardDesign(design) ||
     !recipientName ||
     !isValidGiftCardEmail(recipientEmail) ||
@@ -278,7 +286,7 @@ async function fulfillGiftCardCheckout(
     return NextResponse.json({ received: true, duplicate: true });
   }
 
-  const creditColumns = giftCardCreditColumns(product);
+  const creditColumns = giftCardCreditColumns(product, quantity);
   let lastInsertError: { code?: string; message?: string } | null = null;
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -300,6 +308,7 @@ async function fulfillGiftCardCheckout(
       logWebhook("info", "gift card created successfully", {
         ...baseLog,
         creditColumn: product.creditColumn,
+        quantity,
       });
       return NextResponse.json({ received: true });
     }

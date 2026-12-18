@@ -73,7 +73,11 @@ function addedCreditsMessage(
 ): string {
   const parts = credits
     .filter((credit) => credit.amount > 0)
-    .map((credit) => `${credit.amount} ${credit.label}`);
+    .map((credit) => {
+      const label =
+        credit.amount === 1 ? credit.label : credit.label.replace(/View/g, "Views");
+      return `${credit.amount} ${label}`;
+    });
 
   if (parts.length === 0) {
     return "This code didn't include any report credits.";

@@ -70,6 +70,8 @@ export const GIFT_CARD_PRODUCT_OPTIONS = GIFT_CARD_PRODUCT_IDS.map(
 
 const GIFT_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+export const GIFT_CARD_MIN_QUANTITY = 1;
+export const GIFT_CARD_MAX_QUANTITY = 10;
 export const GIFT_CARD_NAME_MAX_LENGTH = 100;
 export const GIFT_CARD_EMAIL_MAX_LENGTH = 254;
 export const GIFT_CARD_MESSAGE_MAX_LENGTH = 450;
@@ -117,13 +119,41 @@ export function generateGiftCardCode(): string {
   return `GIFT-${randomGiftCodeChunk()}-${randomGiftCodeChunk()}`;
 }
 
+export function parseGiftCardQuantity(value: unknown): number | null {
+  let quantity: number;
+
+  if (typeof value === "number") {
+    quantity = value;
+  } else if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    quantity = Number(value.trim());
+  } else {
+    return null;
+  }
+
+  if (
+    !Number.isInteger(quantity) ||
+    quantity < GIFT_CARD_MIN_QUANTITY ||
+    quantity > GIFT_CARD_MAX_QUANTITY
+  ) {
+    return null;
+  }
+
+  return quantity;
+}
+
 export function giftCardCreditColumns(
   product: GiftCardProduct,
+  quantity: number,
 ): Record<GiftCardCreditColumn, number> {
   return {
-    single_view: product.creditColumn === "single_view" ? 1 : 0,
-    single_view_3d: product.creditColumn === "single_view_3d" ? 1 : 0,
-    full_report: product.creditColumn === "full_report" ? 1 : 0,
-    full_report_3d: product.creditColumn === "full_report_3d" ? 1 : 0,
+    single_view: product.creditColumn === "single_view" ? quantity : 0,
+    single_view_3d: product.creditColumn === "single_view_3d" ? quantity : 0,
+    full_report: product.creditColumn === "full_report" ? quantity : 0,
+    full_report_3d: product.creditColumn === "full_report_3d" ? quantity : 0,
   };
+}
+
+export function formatGiftCardDollars(cents: number): string {
+  const dollars = cents / 100;
+  return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
 }
