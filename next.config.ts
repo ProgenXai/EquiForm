@@ -20,6 +20,11 @@ const nextConfig: NextConfig = {
       "./src/lib/gift-cards/fonts/**/*",
       "./public/gift-cards/**/*",
     ],
+    "/api/admin/send-gift-card": [
+      ...sharpNativeIncludes,
+      "./src/lib/gift-cards/fonts/**/*",
+      "./public/gift-cards/**/*",
+    ],
   },
   experimental: {
     proxyClientMaxBodySize: "50mb",
