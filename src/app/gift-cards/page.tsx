@@ -14,17 +14,12 @@ import {
 } from "@/lib/stripe/gift-cards";
 import { formatPaymentError } from "@/lib/user-facing-errors";
 
-const DESIGN_LABELS: Record<GiftCardDesign, string> = {
-  christmas: "Christmas",
-  valentines: "Valentines",
-  birthday: "Birthday",
-  general: "General",
-};
+const DEFAULT_GIFT_CARD_DESIGN: GiftCardDesign = GIFT_CARD_DESIGNS[0].name;
 
 export default function GiftCardsPage() {
   const router = useRouter();
   const [product, setProduct] = useState<GiftCardProductId>("single_view");
-  const [design, setDesign] = useState<GiftCardDesign>("general");
+  const [design, setDesign] = useState<GiftCardDesign>(DEFAULT_GIFT_CARD_DESIGN);
   const [recipientName, setRecipientName] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
   const [fromName, setFromName] = useState("");
@@ -128,29 +123,47 @@ export default function GiftCardsPage() {
               </select>
             </div>
 
-            <div>
-              <label
-                htmlFor="gift-card-design"
-                className="mb-2 block text-xs font-medium text-zinc-400"
-              >
+            <fieldset>
+              <legend className="mb-2 text-xs font-medium text-zinc-400">
                 Design
-              </label>
-              <select
-                id="gift-card-design"
-                value={design}
-                onChange={(event) =>
-                  setDesign(event.target.value as GiftCardDesign)
-                }
-                required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
-              >
-                {GIFT_CARD_DESIGNS.map((option) => (
-                  <option key={option} value={option}>
-                    {DESIGN_LABELS[option]}
-                  </option>
-                ))}
-              </select>
-            </div>
+              </legend>
+              <div className="grid grid-cols-1 gap-3">
+                {GIFT_CARD_DESIGNS.map((option) => {
+                  const selected = design === option.name;
+
+                  return (
+                    <button
+                      key={option.name}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setDesign(option.name)}
+                      className={`overflow-hidden rounded-lg border-2 bg-zinc-950 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                        selected
+                          ? "border-accent ring-2 ring-accent/50"
+                          : "border-zinc-700 active:border-zinc-500"
+                      }`}
+                    >
+                      <Image
+                        src={option.imagePath}
+                        alt={`${option.label} gift card`}
+                        width={1536}
+                        height={1024}
+                        sizes="(max-width: 640px) 100vw, 28rem"
+                        className="h-auto w-full"
+                      />
+                      <span className="flex items-center justify-between gap-3 px-3 py-3 text-sm font-medium text-white">
+                        <span>{option.label}</span>
+                        {selected ? (
+                          <span className="text-xs font-semibold text-accent">
+                            Selected
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
 
             <div>
               <label

@@ -1,11 +1,18 @@
-export const GIFT_CARD_DESIGNS = [
-  "christmas",
-  "valentines",
-  "birthday",
-  "general",
-] as const;
+export type GiftCardDesignOption = {
+  name: string;
+  label: string;
+  imagePath: string;
+};
 
-export type GiftCardDesign = (typeof GIFT_CARD_DESIGNS)[number];
+export const GIFT_CARD_DESIGNS = [
+  {
+    name: "christmas",
+    label: "Christmas",
+    imagePath: "/gift-cards/christmas.png",
+  },
+] as const satisfies readonly GiftCardDesignOption[];
+
+export type GiftCardDesign = (typeof GIFT_CARD_DESIGNS)[number]["name"];
 
 export const GIFT_CARD_PRODUCT_IDS = [
   "single_view",
@@ -68,7 +75,7 @@ export const GIFT_CARD_EMAIL_MAX_LENGTH = 254;
 export const GIFT_CARD_MESSAGE_MAX_LENGTH = 450;
 
 export function isGiftCardDesign(value: string): value is GiftCardDesign {
-  return (GIFT_CARD_DESIGNS as readonly string[]).includes(value);
+  return GIFT_CARD_DESIGNS.some((design) => design.name === value);
 }
 
 export function isGiftCardProductId(value: string): value is GiftCardProductId {
