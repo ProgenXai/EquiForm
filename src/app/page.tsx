@@ -63,6 +63,17 @@ export default function HomePage() {
         </header>
 
         <main className="mx-auto max-w-5xl px-4 pb-12 pt-3 sm:px-6 sm:pb-14 sm:pt-4">
+          <Link
+            href="/gift-cards"
+            className="mx-auto mb-8 block max-w-2xl rounded-xl border-2 border-accent bg-accent/10 px-4 py-4 text-center text-base font-semibold leading-snug text-white transition hover:bg-accent/20 sm:px-6 sm:py-5 sm:text-lg"
+          >
+            Want to buy someone a gift card?{" "}
+            <span className="whitespace-nowrap text-accent underline decoration-2 underline-offset-4">
+              Click here.
+            </span>{" "}
+            No login needed.
+          </Link>
+
           <p className="text-center text-2xl font-semibold text-accent sm:text-3xl">
             How does your horse measure up?
           </p>
