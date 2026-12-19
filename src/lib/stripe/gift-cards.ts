@@ -65,6 +65,41 @@ export const GIFT_CARD_DESIGNS = [
     label: "New Year's",
     imagePath: "/gift-cards/newyear.png",
   },
+  {
+    name: "graduation",
+    label: "Graduation",
+    imagePath: "/gift-cards/graduation.png",
+  },
+  {
+    name: "thankyou",
+    label: "Thank You",
+    imagePath: "/gift-cards/thankyou.png",
+  },
+  {
+    name: "congratulations",
+    label: "Congratulations",
+    imagePath: "/gift-cards/congratulations.png",
+  },
+  {
+    name: "anniversary",
+    label: "Anniversary",
+    imagePath: "/gift-cards/anniversary.png",
+  },
+  {
+    name: "wedding",
+    label: "Wedding",
+    imagePath: "/gift-cards/wedding.png",
+  },
+  {
+    name: "retirement",
+    label: "Retirement",
+    imagePath: "/gift-cards/retirement.png",
+  },
+  {
+    name: "getwell",
+    label: "Get Well",
+    imagePath: "/gift-cards/getwell.png",
+  },
 ] as const satisfies readonly GiftCardDesignOption[];
 
 export type GiftCardDesign = (typeof GIFT_CARD_DESIGNS)[number]["name"];
